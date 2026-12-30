@@ -112,6 +112,12 @@
       step: 0,
       distanceMoved: 0,
     },
+    batchSpawn: {
+      timer: 0,
+      interval: 14,
+      batchesRemaining: 0,
+      nextId: 100,
+    },
     width: 0,
     height: 0,
     lastTimestamp: 0,
@@ -348,6 +354,12 @@
       active: gameState.level === 1,
       step: 0,
       distanceMoved: 0,
+    };
+    gameState.batchSpawn = {
+      timer: 0,
+      interval: 14,
+      batchesRemaining: 0,
+      nextId: 100,
     };
 
     gameState.player.x = (gameState.width - gameState.player.width) / 2;
@@ -787,6 +799,75 @@
   }
 
   /**
+   * Check that a spawn position is inside the playable area and clear of player and bins.
+   */
+  function isSafeSpawn(x, y, w, h) {
+    if (
+      x < 12 ||
+      x + w > gameState.width - 12 ||
+      y < CONFIG.WALL_HEIGHT + 8 ||
+      y + h > gameState.height - 16
+    ) {
+      return false;
+    }
+
+    const p = gameState.player;
+    if (
+      x < p.x + p.width &&
+      x + w > p.x &&
+      y < p.y + p.height &&
+      y + h > p.y
+    ) {
+      return false;
+    }
+
+    for (const bin of gameState.bins) {
+      const b = bin.visual;
+      if (
+        x < b.x + b.width &&
+        x + w > b.x &&
+        y < b.y + b.height &&
+        y + h > b.y
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * Spawn occasional waste batches on Level 3 conveyors.
+   * @param {number} dt - Delta time in seconds.
+   */
+  function updateLevel3Batches(dt) {
+    const bs = gameState.batchSpawn;
+    if (gameState.level < 3 || bs.batchesRemaining <= 0) {
+      return;
+    }
+
+    bs.timer += dt;
+    if (bs.timer < bs.interval) {
+      return;
+    }
+
+    bs.timer = 0;
+    bs.batchesRemaining -= 1;
+
+    const types = ["plastic", "paper", "glass", "metal"];
+    const convs = gameState.conveyors;
+    for (let i = 0; i < convs.length; i++) {
+      const conv = convs[i];
+      const type = types[(bs.nextId + i) % types.length];
+      const x = conv.dir > 0 ? conv.x + 16 : conv.x + conv.width - 52;
+      const y = conv.y + 4;
+      if (isSafeSpawn(x, y, 36, 36)) {
+        gameState.wasteItems.push(createWasteItem(type, x, y, bs.nextId++));
+      }
+    }
+  }
+
+  /**
    * Advance Level 1 tutorial steps only when the required action succeeds.
    */
   function updateTutorial() {
@@ -827,6 +908,7 @@
     updateBins(dt);
     updateConveyors(dt);
     updateDividers(dt);
+    updateLevel3Batches(dt);
     updateFeedbacks(dt);
     updateTutorial();
 
@@ -1472,15 +1554,17 @@
     ctx.fillText(timeText, width - rightW / 2 - 14, 29);
 
     // Short objective text below the overhead sign
+    const objectiveText =
+      level === 1
+        ? "Objective: Sort all waste into matching bins"
+        : level === 2
+        ? `Objective: Reach ${gameState.targetScore} pts before time runs out`
+        : `Objective: Reach ${gameState.targetScore} pts & sort all batches`;
+
     ctx.fillStyle = "rgba(248, 250, 252, 0.85)";
     ctx.font = "600 11px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(
-      "Objective: Sort all waste into matching bins",
-      width / 2,
-      72,
-      width - 40
-    );
+    ctx.fillText(objectiveText, width / 2, 72, width - 40);
 
     // Low-time warning banner on timed levels
     if (!isTutorial && timer > 0 && timer <= 15) {
@@ -1657,7 +1741,14 @@
     stopGameLoop();
     gameState.level += 1;
     gameState.targetScore = getTargetScore(gameState.level);
-    gameState.timer = gameState.level === 2 ? 75 : CONFIG.INITIAL_TIMER;
+    gameState.timer =
+      gameState.level === 2 ? 75 : gameState.level === 3 ? 65 : CONFIG.INITIAL_TIMER;
+    gameState.batchSpawn = {
+      timer: 0,
+      interval: 14,
+      batchesRemaining: gameState.level === 3 ? 2 : 0,
+      nextId: 100,
+    };
     gameState.isPaused = false;
     gameState.bins = createBins();
     gameState.conveyors = createConveyors();
@@ -1668,6 +1759,12 @@
       active: gameState.level === 1,
       step: 0,
       distanceMoved: 0,
+    };
+    gameState.batchSpawn = {
+      timer: 0,
+      interval: 14,
+      batchesRemaining: 0,
+      nextId: 100,
     };
     gameState.player.x = (gameState.width - gameState.player.width) / 2;
     gameState.player.y = CONFIG.WALL_HEIGHT + 24;
