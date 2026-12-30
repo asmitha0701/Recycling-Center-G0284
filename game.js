@@ -1424,16 +1424,7 @@
       ctx.fillStyle = fb.color;
       ctx.fillText(fb.text, fb.x, fb.y - yOffset);
 
-      // Low-time warning banner on timed levels
-    if (!isTutorial && timer > 0 && timer <= 15) {
-      const pulse = 0.65 + 0.35 * Math.sin(performance.now() * 0.01);
-      ctx.fillStyle = `rgba(248, 113, 113, ${pulse})`;
-      ctx.font = "bold 12px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("Hurry! Low time!", width / 2, CONFIG.WALL_HEIGHT + 18);
-    }
-
-    ctx.restore();
+      ctx.restore();
     }
   }
 
