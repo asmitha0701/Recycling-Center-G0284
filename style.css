@@ -91,7 +91,17 @@ body {
 .subtitle {
   font-size: 0.95rem;
   color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+.controls-hint {
+  font-size: 0.85rem;
+  color: var(--text-muted);
   margin-bottom: 24px;
+}
+
+.controls-hint strong {
+  color: var(--text-primary);
 }
 
 #play-button {
