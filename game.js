@@ -94,6 +94,7 @@
     keys: new Set(),
     wasteItems: [],
     bins: [],
+    feedbacks: [],
     width: 0,
     height: 0,
     lastTimestamp: 0,
@@ -173,6 +174,7 @@
       y,
       width: def.width,
       height: def.height,
+      scored: false,
     };
   }
 
@@ -208,6 +210,7 @@
     gameState.isPaused = false;
     gameState.bins = createBins();
     gameState.wasteItems = spawnLevelWasteItems();
+    gameState.feedbacks = [];
 
     gameState.player.x = (gameState.width - gameState.player.width) / 2;
     gameState.player.y = CONFIG.WALL_HEIGHT + 24;
@@ -286,7 +289,31 @@
   }
 
   /**
-   * Handle E key interaction: pick up one nearby item or drop the carried item.
+   * Spawn a brief visual feedback effect at (x, y).
+   */
+  function addFeedback(x, y, text, color) {
+    gameState.feedbacks.push({
+      x,
+      y,
+      text,
+      color,
+      timer: 0,
+      duration: 0.75,
+    });
+  }
+
+  /**
+   * Update active feedback effects.
+   * @param {number} dt - Delta time in seconds.
+   */
+  function updateFeedbacks(dt) {
+    for (const fb of gameState.feedbacks) {
+      fb.timer += dt;
+    }
+    gameState.feedbacks = gameState.feedbacks.filter(
+      (fb) => fb.timer < fb.duration
+    );
+  }
    */
   function handleInteraction() {
     if (gameState.screen !== "playing" || gameState.isPaused) {
@@ -306,11 +333,33 @@
 
     const bin = findNearestBin();
     if (bin) {
-      // Dropped into a bin; Phase 08 will expand scoring/feedback
-      if (bin.type === player.heldItem.type) {
-        gameState.score += 10;
+      const item = player.heldItem;
+      const bx = bin.visual.x + bin.visual.width / 2;
+      const by = bin.visual.y;
+
+      if (bin.type === item.type) {
+        if (!item.scored) {
+          item.scored = true;
+          gameState.score += 10;
+        }
+        addFeedback(bx, by - 10, "+10", "#22c55e");
+        player.heldItem = null;
+      } else {
+        addFeedback(bx, by - 10, "Wrong bin!", "#f87171");
+        item.x = Math.max(
+          12,
+          Math.min(
+            gameState.width - item.width - 12,
+            bx - item.width / 2
+          )
+        );
+        item.y = Math.max(
+          CONFIG.WALL_HEIGHT + 10,
+          by - item.height - 20
+        );
+        gameState.wasteItems.push(item);
+        player.heldItem = null;
       }
-      player.heldItem = null;
       return;
     }
 
@@ -470,6 +519,7 @@
 
     updatePlayer(dt);
     updateBins(dt);
+    updateFeedbacks(dt);
 
     gameState.timer = Math.max(0, gameState.timer - dt);
     if (gameState.timer === 0) {
@@ -945,6 +995,36 @@
   }
 
   /**
+   * Draw active sorting feedback effects.
+   */
+  function drawFeedbacks() {
+    for (const fb of gameState.feedbacks) {
+      const progress = fb.timer / fb.duration;
+      const alpha = Math.max(0, 1 - progress);
+      const yOffset = progress * 24;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      ctx.strokeStyle = fb.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(fb.x, fb.y + 18, 14 + progress * 18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = PALETTE.outline;
+      ctx.fillText(fb.text, fb.x + 1, fb.y - yOffset + 1);
+      ctx.fillStyle = fb.color;
+      ctx.fillText(fb.text, fb.x, fb.y - yOffset);
+
+      ctx.restore();
+    }
+  }
+
+  /**
    * Render the current frame to the 2D canvas.
    */
   function render() {
@@ -958,6 +1038,7 @@
     gameState.wasteItems.forEach(drawWasteItem);
     drawPlayer(gameState.player);
     drawInteractionHint();
+    drawFeedbacks();
   }
 
   /**
