@@ -99,6 +99,7 @@
       facing: "down", // "up" | "down" | "left" | "right"
       isMoving: false,
       animTime: 0,
+      pickupAnim: 0,
       heldItem: null,
     },
     keys: new Set(),
@@ -107,6 +108,7 @@
     conveyors: [],
     dividers: [],
     feedbacks: [],
+    particles: [],
     tutorial: {
       active: false,
       step: 0,
@@ -350,6 +352,7 @@
     gameState.dividers = [];
     gameState.wasteItems = spawnLevelWasteItems();
     gameState.feedbacks = [];
+    gameState.particles = [];
     gameState.tutorial = {
       active: gameState.level === 1,
       step: 0,
@@ -444,6 +447,41 @@
   }
 
   /**
+   * Spawn subtle, short-lived particles at (x, y).
+   */
+  function spawnParticles(x, y, color, count = 6) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const speed = 35 + Math.random() * 45;
+      gameState.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 15,
+        radius: 2.5 + Math.random() * 2,
+        color,
+        timer: 0,
+        duration: 0.42,
+      });
+    }
+  }
+
+  /**
+   * Update active particles.
+   * @param {number} dt - Delta time in seconds.
+   */
+  function updateParticles(dt) {
+    for (const p of gameState.particles) {
+      p.timer += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+    gameState.particles = gameState.particles.filter(
+      (p) => p.timer < p.duration
+    );
+  }
+
+  /**
    * Spawn a brief visual feedback effect at (x, y).
    */
   function addFeedback(x, y, text, color) {
@@ -485,6 +523,13 @@
       if (item) {
         gameState.wasteItems = gameState.wasteItems.filter((w) => w.id !== item.id);
         player.heldItem = item;
+        player.pickupAnim = 1;
+        spawnParticles(
+          item.x + item.width / 2,
+          item.y + item.height / 2,
+          PALETTE.types[item.type].fill,
+          5
+        );
       }
       return;
     }
@@ -501,6 +546,7 @@
           gameState.score += 10;
         }
         addFeedback(bx, by - 10, "+10", "#22c55e");
+        spawnParticles(bx, by, "#22c55e", 8);
         player.heldItem = null;
         if (gameState.tutorial.active && gameState.tutorial.step === 4) {
           gameState.tutorial.step = 5;
@@ -509,6 +555,7 @@
         if (gameState.level > 1) {
           gameState.score = Math.max(0, gameState.score - 5);
           addFeedback(bx, by - 10, "-5 Wrong bin!", "#f87171");
+        spawnParticles(bx, by, "#f87171", 6);
         } else {
           addFeedback(bx, by - 10, "Wrong bin!", "#f87171");
         }
@@ -682,6 +729,9 @@
 
     resolveBinCollisions();
     player.animTime += dt * (player.isMoving ? 10 : 3);
+    if (player.pickupAnim > 0) {
+      player.pickupAnim = Math.max(0, player.pickupAnim - dt * 5);
+    }
   }
 
   /**
@@ -910,6 +960,7 @@
     updateDividers(dt);
     updateLevel3Batches(dt);
     updateFeedbacks(dt);
+    updateParticles(dt);
     updateTutorial();
 
     // Check level completion
@@ -1073,8 +1124,9 @@
       ctx.stroke();
     }
 
-    // Machine indicator light
-    ctx.fillStyle = "#22c55e";
+    // Machine indicator light (blinking)
+    const blink = Math.sin(performance.now() * 0.005) > 0;
+    ctx.fillStyle = blink ? "#22c55e" : "#15803d";
     ctx.beginPath();
     ctx.arc(convX + 14, convY + 10, 4, 0, Math.PI * 2);
     ctx.fill();
@@ -1419,11 +1471,12 @@
       ctx.fill();
     }
 
-    // Carried item above player's head
+    // Carried item above player's head with pick-up pop motion
     if (player.heldItem) {
       const item = player.heldItem;
+      const pop = Math.sin(player.pickupAnim * Math.PI) * 8;
       item.x = cx - item.width / 2;
-      item.y = player.y - item.height - 8 + bob;
+      item.y = player.y - item.height - 8 + bob - pop;
       drawWasteItem(item);
     }
   }
@@ -1478,6 +1531,22 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(text, hx, hy + 1);
+  }
+
+  /**
+   * Draw subtle, short-lived particles.
+   */
+  function drawParticles() {
+    for (const p of gameState.particles) {
+      const alpha = Math.max(0, 1 - p.timer / p.duration);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   /**
@@ -1692,6 +1761,7 @@
     gameState.wasteItems.forEach(drawWasteItem);
     drawPlayer(gameState.player);
     drawInteractionHint();
+    drawParticles();
     drawFeedbacks();
     drawTutorial();
     drawHUD();
@@ -1755,6 +1825,7 @@
     gameState.dividers = createDividers();
     gameState.wasteItems = spawnLevelWasteItems();
     gameState.feedbacks = [];
+    gameState.particles = [];
     gameState.tutorial = {
       active: gameState.level === 1,
       step: 0,
