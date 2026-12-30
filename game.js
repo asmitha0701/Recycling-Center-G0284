@@ -14,6 +14,7 @@
     PLAYER_HEIGHT: 52,
     PLAYER_SPEED: 260,
     WALL_HEIGHT: 96,
+    INTERACT_RADIUS: 58,
   };
 
   const WASTE_TYPES = {
@@ -144,6 +145,12 @@
           width: binWidth - 12,
           height: binHeight + 10,
         },
+        collider: {
+          x: x + 12,
+          y: y + 14,
+          width: binWidth - 24,
+          height: binHeight - 20,
+        },
       };
     });
   }
@@ -203,7 +210,7 @@
     gameState.wasteItems = spawnLevelWasteItems();
 
     gameState.player.x = (gameState.width - gameState.player.width) / 2;
-    gameState.player.y = CONFIG.WALL_HEIGHT + 44;
+    gameState.player.y = CONFIG.WALL_HEIGHT + 24;
     gameState.player.facing = "down";
     gameState.player.isMoving = false;
     gameState.player.animTime = 0;
@@ -219,6 +226,112 @@
       cancelAnimationFrame(gameState.animationFrameId);
       gameState.animationFrameId = null;
     }
+  }
+
+  /**
+   * Find the closest waste item within interaction range of the player.
+   */
+  function findNearestWasteItem() {
+    const { player, wasteItems } = gameState;
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+
+    let nearest = null;
+    let bestDist = CONFIG.INTERACT_RADIUS;
+
+    for (const item of wasteItems) {
+      const ix = item.x + item.width / 2;
+      const iy = item.y + item.height / 2;
+      const dist = Math.hypot(px - ix, py - iy);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        nearest = item;
+      }
+    }
+
+    return nearest;
+  }
+
+  /**
+   * Find the closest bin whose hit area is within interaction range of the player.
+   */
+  function findNearestBin() {
+    const { player, bins } = gameState;
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+
+    let nearest = null;
+    let bestDist = Infinity;
+
+    for (const bin of bins) {
+      const hb = bin.hitbox;
+      const isNear =
+        px >= hb.x - 16 &&
+        px <= hb.x + hb.width + 16 &&
+        py >= hb.y - 24 &&
+        py <= hb.y + hb.height + 10;
+
+      if (isNear) {
+        const bx = hb.x + hb.width / 2;
+        const by = hb.y + hb.height / 2;
+        const dist = Math.hypot(px - bx, py - by);
+        if (dist < bestDist) {
+          bestDist = dist;
+          nearest = bin;
+        }
+      }
+    }
+
+    return nearest;
+  }
+
+  /**
+   * Handle E key interaction: pick up one nearby item or drop the carried item.
+   */
+  function handleInteraction() {
+    if (gameState.screen !== "playing" || gameState.isPaused) {
+      return;
+    }
+
+    const { player } = gameState;
+
+    if (player.heldItem === null) {
+      const item = findNearestWasteItem();
+      if (item) {
+        gameState.wasteItems = gameState.wasteItems.filter((w) => w.id !== item.id);
+        player.heldItem = item;
+      }
+      return;
+    }
+
+    const bin = findNearestBin();
+    if (bin) {
+      // Dropped into a bin; Phase 08 will expand scoring/feedback
+      if (bin.type === player.heldItem.type) {
+        gameState.score += 10;
+      }
+      player.heldItem = null;
+      return;
+    }
+
+    // Drop on the floor at the player's current position
+    const item = player.heldItem;
+    item.x = Math.max(
+      12,
+      Math.min(
+        gameState.width - item.width - 12,
+        player.x + (player.width - item.width) / 2
+      )
+    );
+    item.y = Math.max(
+      CONFIG.WALL_HEIGHT + 10,
+      Math.min(
+        gameState.height - item.height - 16,
+        player.y + player.height - item.height / 2
+      )
+    );
+    gameState.wasteItems.push(item);
+    player.heldItem = null;
   }
 
   /**
@@ -275,7 +388,53 @@
       player.y = Math.max(minY, Math.min(maxY, player.y));
     }
 
+    resolveBinCollisions();
     player.animTime += dt * (player.isMoving ? 10 : 3);
+  }
+
+  /**
+   * Push the player out automatically if overlapping any bin collider.
+   */
+  function resolveBinCollisions() {
+    const { player, bins, width, height } = gameState;
+
+    for (const bin of bins) {
+      const c = bin.collider;
+      if (
+        player.x < c.x + c.width &&
+        player.x + player.width > c.x &&
+        player.y < c.y + c.height &&
+        player.y + player.height > c.y
+      ) {
+        const overlapLeft = player.x + player.width - c.x;
+        const overlapRight = c.x + c.width - player.x;
+        const overlapTop = player.y + player.height - c.y;
+        const overlapBottom = c.y + c.height - player.y;
+
+        const minOverlap = Math.min(
+          overlapLeft,
+          overlapRight,
+          overlapTop,
+          overlapBottom
+        );
+
+        if (minOverlap === overlapLeft) {
+          player.x = c.x - player.width;
+        } else if (minOverlap === overlapRight) {
+          player.x = c.x + c.width;
+        } else if (minOverlap === overlapTop) {
+          player.y = c.y - player.height;
+        } else {
+          player.y = c.y + c.height;
+        }
+
+        player.x = Math.max(12, Math.min(width - player.width - 12, player.x));
+        player.y = Math.max(
+          CONFIG.WALL_HEIGHT + 6,
+          Math.min(height - player.height - 14, player.y)
+        );
+      }
+    }
   }
 
   /**
@@ -723,6 +882,66 @@
       ctx.arc(cx + 4 + eyeOffsetX, cy - 11 + eyeOffsetY, 2, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Carried item above player's head
+    if (player.heldItem) {
+      const item = player.heldItem;
+      item.x = cx - item.width / 2;
+      item.y = player.y - item.height - 8 + bob;
+      drawWasteItem(item);
+    }
+  }
+
+  /**
+   * Draw a short interaction hint when the player is close to an item or bin.
+   */
+  function drawInteractionHint() {
+    if (gameState.screen !== "playing") {
+      return;
+    }
+
+    const { player } = gameState;
+    let text = null;
+    let hx = 0;
+    let hy = 0;
+
+    if (player.heldItem === null) {
+      const item = findNearestWasteItem();
+      if (item) {
+        text = "[E] Pick up";
+        hx = item.x + item.width / 2;
+        hy = item.y - 16;
+      }
+    } else {
+      const bin = findNearestBin();
+      if (bin) {
+        text = `[E] Drop in ${PALETTE.types[bin.type].label}`;
+        hx = bin.visual.x + bin.visual.width / 2;
+        hy = bin.visual.y - 22;
+      }
+    }
+
+    if (!text) {
+      return;
+    }
+
+    ctx.font = "bold 11px system-ui, sans-serif";
+    const padX = 10;
+    const textW = ctx.measureText(text).width;
+    const boxW = textW + padX * 2;
+    const boxH = 22;
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.strokeStyle = "#22c55e";
+    ctx.lineWidth = 1.5;
+    roundRectPath(hx - boxW / 2, hy - boxH / 2, boxW, boxH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, hx, hy + 1);
   }
 
   /**
@@ -738,6 +957,7 @@
     gameState.bins.forEach(drawBin);
     gameState.wasteItems.forEach(drawWasteItem);
     drawPlayer(gameState.player);
+    drawInteractionHint();
   }
 
   /**
@@ -795,6 +1015,10 @@
         event.preventDefault();
       }
       gameState.keys.add(event.code);
+
+      if (event.code === "KeyE" && !event.repeat) {
+        handleInteraction();
+      }
 
       if (event.key === "p" || event.key === "P" || event.key === "Escape") {
         togglePause();
