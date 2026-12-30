@@ -146,8 +146,39 @@ body {
   font-size: 0.95rem;
   font-weight: 700;
   color: #fde047;
-  margin-bottom: 20px;
+  margin-bottom: 14px;
   min-height: 1.2em;
+}
+
+.recap-box {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 12px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid var(--border-container);
+  border-radius: 8px;
+  font-size: 0.82rem;
+  text-align: left;
+}
+
+.recap-box.hidden {
+  display: none;
+}
+
+.recap-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+}
+
+.recap-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .button-row {

@@ -10,6 +10,7 @@
   const statusTitle = document.getElementById("status-title");
   const statusSubtitle = document.getElementById("status-subtitle");
   const statusStats = document.getElementById("status-stats");
+  const statusRecap = document.getElementById("status-recap");
   const primaryActionBtn = document.getElementById("primary-action-button");
   const secondaryActionBtn = document.getElementById("secondary-action-button");
 
@@ -415,6 +416,8 @@
   function showStatusScreen(mode) {
     statusOverlay.classList.remove("hidden");
     secondaryActionBtn.classList.remove("hidden");
+    statusRecap.classList.add("hidden");
+    statusRecap.innerHTML = "";
 
     if (mode === "paused") {
       statusBadge.textContent = "SHIFT ON HOLD";
@@ -424,11 +427,27 @@
       primaryActionBtn.textContent = "Resume";
       secondaryActionBtn.textContent = "Restart";
     } else if (mode === "levelComplete") {
-      statusBadge.textContent = `LEVEL ${gameState.level} CLEAR`;
-      statusTitle.textContent = "Level Complete!";
-      statusSubtitle.textContent = "Great sorting! Ready for the next shift?";
-      statusStats.textContent = `Score: ${gameState.score} • Time Left: ${Math.ceil(gameState.timer)}s`;
-      primaryActionBtn.textContent = "Next Level";
+      if (gameState.level === 1) {
+        statusBadge.textContent = "TUTORIAL COMPLETE";
+        statusTitle.textContent = "Great Job!";
+        statusSubtitle.textContent =
+          "You've mastered the basics of G0284. Here's your sorting recap:";
+        statusStats.textContent = `Score: ${gameState.score}`;
+        statusRecap.innerHTML = `
+          <div class="recap-item"><span class="recap-dot" style="background:#38bdf8"></span>Plastic (PL) &rarr; Blue Bin</div>
+          <div class="recap-item"><span class="recap-dot" style="background:#facc15"></span>Paper (PA) &rarr; Yellow Bin</div>
+          <div class="recap-item"><span class="recap-dot" style="background:#34d399"></span>Glass (GL) &rarr; Green Bin</div>
+          <div class="recap-item"><span class="recap-dot" style="background:#fb923c"></span>Metal (ME) &rarr; Orange Bin</div>
+        `;
+        statusRecap.classList.remove("hidden");
+        primaryActionBtn.textContent = "Continue";
+      } else {
+        statusBadge.textContent = `LEVEL ${gameState.level} CLEAR`;
+        statusTitle.textContent = "Level Complete!";
+        statusSubtitle.textContent = "Great sorting! Ready for the next shift?";
+        statusStats.textContent = `Score: ${gameState.score} • Time Left: ${Math.ceil(gameState.timer)}s`;
+        primaryActionBtn.textContent = "Next Level";
+      }
       secondaryActionBtn.textContent = "Restart";
     } else if (mode === "gameover") {
       statusBadge.textContent = "SHIFT ENDED";
