@@ -103,6 +103,7 @@
     keys: new Set(),
     wasteItems: [],
     bins: [],
+    conveyors: [],
     feedbacks: [],
     tutorial: {
       active: false,
@@ -193,7 +194,39 @@
   }
 
   /**
-   * Spawn a manageable set of waste items in fixed, safe floor positions for Level 1.
+   * Create slow conveyor sections for Level 2+ (empty on Level 1).
+   */
+  function createConveyors() {
+    if (gameState.level < 2) {
+      return [];
+    }
+
+    const w = gameState.width;
+    const topY = CONFIG.WALL_HEIGHT + 70;
+    const midY = CONFIG.WALL_HEIGHT + 152;
+
+    return [
+      {
+        x: 70,
+        y: topY,
+        width: Math.max(200, w * 0.36),
+        height: 44,
+        speed: 28,
+        dir: 1,
+      },
+      {
+        x: w - Math.max(200, w * 0.36) - 70,
+        y: midY,
+        width: Math.max(200, w * 0.36),
+        height: 44,
+        speed: 28,
+        dir: -1,
+      },
+    ];
+  }
+
+  /**
+   * Spawn waste items for the current level.
    */
   function spawnLevelWasteItems() {
     const w = gameState.width;
@@ -202,11 +235,29 @@
     const safeBottom = h - 155;
     const midY = (safeTop + safeBottom) / 2;
 
+    if (gameState.level === 1) {
+      const spawns = [
+        { type: "plastic", x: w * 0.22 - 17, y: safeTop + 10 },
+        { type: "paper", x: w * 0.78 - 18, y: safeTop + 10 },
+        { type: "glass", x: w * 0.30 - 17, y: midY + 12 },
+        { type: "metal", x: w * 0.70 - 17, y: midY + 12 },
+      ];
+      return spawns.map((spawn, index) =>
+        createWasteItem(spawn.type, spawn.x, spawn.y, index + 1)
+      );
+    }
+
+    // Level 2+: more mixed waste, with some items riding slow conveyors
+    const convs = gameState.conveyors;
     const spawns = [
-      { type: "plastic", x: w * 0.22 - 17, y: safeTop + 10 },
-      { type: "paper", x: w * 0.78 - 18, y: safeTop + 10 },
-      { type: "glass", x: w * 0.30 - 17, y: midY + 12 },
-      { type: "metal", x: w * 0.70 - 17, y: midY + 12 },
+      { type: "plastic", x: convs[0].x + 24, y: convs[0].y + 4 },
+      { type: "paper", x: convs[0].x + convs[0].width - 64, y: convs[0].y + 4 },
+      { type: "glass", x: convs[1].x + 24, y: convs[1].y + 4 },
+      { type: "metal", x: convs[1].x + convs[1].width - 64, y: convs[1].y + 4 },
+      { type: "plastic", x: w * 0.18, y: midY + 46 },
+      { type: "paper", x: w * 0.80, y: safeTop + 10 },
+      { type: "glass", x: w * 0.22, y: safeTop + 10 },
+      { type: "metal", x: w * 0.76, y: midY + 46 },
     ];
 
     return spawns.map((spawn, index) =>
@@ -610,6 +661,36 @@
   }
 
   /**
+   * Move waste items resting on conveyors along predictable paths.
+   * @param {number} dt - Delta time in seconds.
+   */
+  function updateConveyors(dt) {
+    for (const conv of gameState.conveyors) {
+      const minX = conv.x + 8;
+      const maxX = conv.x + conv.width - 42;
+
+      for (const item of gameState.wasteItems) {
+        const ix = item.x + item.width / 2;
+        const iy = item.y + item.height / 2;
+
+        if (
+          ix >= conv.x &&
+          ix <= conv.x + conv.width &&
+          iy >= conv.y &&
+          iy <= conv.y + conv.height
+        ) {
+          item.x += conv.dir * conv.speed * dt;
+          if (item.x < minX) {
+            item.x = maxX;
+          } else if (item.x > maxX) {
+            item.x = minX;
+          }
+        }
+      }
+    }
+  }
+
+  /**
    * Advance Level 1 tutorial steps only when the required action succeeds.
    */
   function updateTutorial() {
@@ -648,6 +729,7 @@
 
     updatePlayer(dt);
     updateBins(dt);
+    updateConveyors(dt);
     updateFeedbacks(dt);
     updateTutorial();
 
@@ -884,6 +966,39 @@
       ctx.moveTo(cx - 5, cy + 3);
       ctx.lineTo(cx + 5, cy + 3);
       ctx.stroke();
+    }
+  }
+
+  /**
+   * Draw slow conveyor belts with directional chevrons.
+   */
+  function drawConveyors() {
+    for (const conv of gameState.conveyors) {
+      ctx.fillStyle = PALETTE.shadow;
+      roundRectPath(conv.x + 3, conv.y + 4, conv.width, conv.height, 8);
+      ctx.fill();
+
+      ctx.fillStyle = PALETTE.machineDark;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.5;
+      roundRectPath(conv.x, conv.y, conv.width, conv.height, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Directional chevrons
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.45)";
+      ctx.lineWidth = 2;
+      const step = 36;
+      const offset = ((performance.now() * 0.03 * conv.dir) % step + step) % step;
+
+      for (let x = conv.x + 16 + offset; x < conv.x + conv.width - 16; x += step) {
+        const cy = conv.y + conv.height / 2;
+        ctx.beginPath();
+        ctx.moveTo(x - 5 * conv.dir, cy - 7);
+        ctx.lineTo(x + 5 * conv.dir, cy);
+        ctx.lineTo(x - 5 * conv.dir, cy + 7);
+        ctx.stroke();
+      }
     }
   }
 
@@ -1304,6 +1419,7 @@
 
     drawEnvironment();
     drawMachinesAndDecor();
+    drawConveyors();
 
     gameState.bins.forEach(drawBin);
     gameState.wasteItems.forEach(drawWasteItem);
@@ -1357,9 +1473,10 @@
   function startNextLevel() {
     stopGameLoop();
     gameState.level += 1;
-    gameState.timer = CONFIG.INITIAL_TIMER;
+    gameState.timer = gameState.level === 2 ? 75 : CONFIG.INITIAL_TIMER;
     gameState.isPaused = false;
     gameState.bins = createBins();
+    gameState.conveyors = createConveyors();
     gameState.wasteItems = spawnLevelWasteItems();
     gameState.feedbacks = [];
     gameState.tutorial = {
