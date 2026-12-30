@@ -105,6 +105,7 @@
     wasteItems: [],
     bins: [],
     conveyors: [],
+    dividers: [],
     feedbacks: [],
     tutorial: {
       active: false,
@@ -206,22 +207,69 @@
     const topY = CONFIG.WALL_HEIGHT + 70;
     const midY = CONFIG.WALL_HEIGHT + 152;
 
+    if (gameState.level === 2) {
+      return [
+        {
+          x: 70,
+          y: topY,
+          width: Math.max(200, w * 0.36),
+          height: 44,
+          speed: 28,
+          dir: 1,
+        },
+        {
+          x: w - Math.max(200, w * 0.36) - 70,
+          y: midY,
+          width: Math.max(200, w * 0.36),
+          height: 44,
+          speed: 28,
+          dir: -1,
+        },
+      ];
+    }
+
+    // Level 3: slightly faster conveyors in a staggered arrangement
+    const convW = Math.max(210, w * 0.38);
     return [
       {
-        x: 70,
-        y: topY,
-        width: Math.max(200, w * 0.36),
+        x: w - convW - 60,
+        y: topY - 4,
+        width: convW,
         height: 44,
-        speed: 28,
-        dir: 1,
+        speed: 42,
+        dir: -1,
       },
       {
-        x: w - Math.max(200, w * 0.36) - 70,
-        y: midY,
-        width: Math.max(200, w * 0.36),
+        x: 60,
+        y: midY + 14,
+        width: convW,
         height: 44,
-        speed: 28,
-        dir: -1,
+        speed: 42,
+        dir: 1,
+      },
+    ];
+  }
+
+  /**
+   * Create a slowly shifting divider for Level 3 that never blocks bins.
+   */
+  function createDividers() {
+    if (gameState.level < 3) {
+      return [];
+    }
+
+    const w = gameState.width;
+    const divW = 130;
+    return [
+      {
+        x: (w - divW) / 2,
+        y: CONFIG.WALL_HEIGHT + 122,
+        width: divW,
+        height: 20,
+        minX: 80,
+        maxX: w - 80 - divW,
+        speed: 45,
+        dir: 1,
       },
     ];
   }
@@ -261,6 +309,13 @@
       { type: "metal", x: w * 0.76, y: midY + 46 },
     ];
 
+    if (gameState.level >= 3) {
+      spawns.push(
+        { type: "metal", x: convs[0].x + convs[0].width * 0.5 - 17, y: convs[0].y + 4 },
+        { type: "paper", x: convs[1].x + convs[1].width * 0.5 - 18, y: convs[1].y + 4 }
+      );
+    }
+
     return spawns.map((spawn, index) =>
       createWasteItem(spawn.type, spawn.x, spawn.y, index + 1)
     );
@@ -285,6 +340,8 @@
     gameState.timer = CONFIG.INITIAL_TIMER;
     gameState.isPaused = false;
     gameState.bins = createBins();
+    gameState.conveyors = [];
+    gameState.dividers = [];
     gameState.wasteItems = spawnLevelWasteItems();
     gameState.feedbacks = [];
     gameState.tutorial = {
@@ -400,6 +457,9 @@
       (fb) => fb.timer < fb.duration
     );
   }
+
+  /**
+   * Handle E key interaction: pick up one nearby item or drop the carried item.
    */
   function handleInteraction() {
     if (gameState.screen !== "playing" || gameState.isPaused) {
@@ -613,13 +673,13 @@
   }
 
   /**
-   * Push the player out automatically if overlapping any bin collider.
+   * Push the player out automatically if overlapping any bin or divider collider.
    */
   function resolveBinCollisions() {
-    const { player, bins, width, height } = gameState;
+    const { player, bins, dividers, width, height } = gameState;
+    const colliders = [...bins.map((b) => b.collider), ...dividers];
 
-    for (const bin of bins) {
-      const c = bin.collider;
+    for (const c of colliders) {
       if (
         player.x < c.x + c.width &&
         player.x + player.width > c.x &&
@@ -710,6 +770,23 @@
   }
 
   /**
+   * Move shifting dividers smoothly along their telegraphed track.
+   * @param {number} dt - Delta time in seconds.
+   */
+  function updateDividers(dt) {
+    for (const div of gameState.dividers) {
+      div.x += div.dir * div.speed * dt;
+      if (div.x <= div.minX) {
+        div.x = div.minX;
+        div.dir = 1;
+      } else if (div.x >= div.maxX) {
+        div.x = div.maxX;
+        div.dir = -1;
+      }
+    }
+  }
+
+  /**
    * Advance Level 1 tutorial steps only when the required action succeeds.
    */
   function updateTutorial() {
@@ -749,6 +826,7 @@
     updatePlayer(dt);
     updateBins(dt);
     updateConveyors(dt);
+    updateDividers(dt);
     updateFeedbacks(dt);
     updateTutorial();
 
@@ -988,6 +1066,48 @@
       ctx.moveTo(cx - 5, cy + 3);
       ctx.lineTo(cx + 5, cy + 3);
       ctx.stroke();
+    }
+  }
+
+  /**
+   * Draw shifting dividers with a telegraphed travel track and direction arrow.
+   */
+  function drawDividers() {
+    for (const div of gameState.dividers) {
+      // Telegraphed travel track
+      ctx.save();
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.35)";
+      ctx.setLineDash([8, 6]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(div.minX, div.y + div.height / 2);
+      ctx.lineTo(div.maxX + div.width, div.y + div.height / 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Divider body
+      ctx.fillStyle = PALETTE.shadow;
+      roundRectPath(div.x + 3, div.y + 4, div.width, div.height, 6);
+      ctx.fill();
+
+      ctx.fillStyle = "#64748b";
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.lineWidth = 2.5;
+      roundRectPath(div.x, div.y, div.width, div.height, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Direction indicator chevron
+      const cx = div.x + div.width / 2;
+      const cy = div.y + div.height / 2;
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - 4 * div.dir, cy - 5);
+      ctx.lineTo(cx + 4 * div.dir, cy);
+      ctx.lineTo(cx - 4 * div.dir, cy + 5);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -1491,6 +1611,7 @@
     drawEnvironment();
     drawMachinesAndDecor();
     drawConveyors();
+    drawDividers();
 
     gameState.bins.forEach(drawBin);
     gameState.wasteItems.forEach(drawWasteItem);
@@ -1549,6 +1670,7 @@
     gameState.isPaused = false;
     gameState.bins = createBins();
     gameState.conveyors = createConveyors();
+    gameState.dividers = createDividers();
     gameState.wasteItems = spawnLevelWasteItems();
     gameState.feedbacks = [];
     gameState.tutorial = {
