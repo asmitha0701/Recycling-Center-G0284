@@ -13,6 +13,7 @@
   const statusRecap = document.getElementById("status-recap");
   const primaryActionBtn = document.getElementById("primary-action-button");
   const secondaryActionBtn = document.getElementById("secondary-action-button");
+  const muteButton = document.getElementById("mute-button");
 
   const CONFIG = {
     INITIAL_LEVEL: 1,
@@ -90,6 +91,8 @@
     targetScore: 0,
     timer: CONFIG.INITIAL_TIMER,
     isPaused: false,
+    isMuted: false,
+    audioCtx: null,
     player: {
       x: 0,
       y: 0,
@@ -447,6 +450,73 @@
   }
 
   /**
+   * Play a lightweight Web Audio API sound effect if not muted.
+   * @param {"pickup"|"correct"|"incorrect"|"button"|"levelComplete"} type
+   */
+  function playSound(type) {
+    if (gameState.isMuted) {
+      return;
+    }
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) {
+      return;
+    }
+
+    if (!gameState.audioCtx) {
+      gameState.audioCtx = new AudioCtx();
+    }
+    if (gameState.audioCtx.state === "suspended") {
+      gameState.audioCtx.resume();
+    }
+
+    const ctxAudio = gameState.audioCtx;
+    const now = ctxAudio.currentTime;
+
+    const playTone = (freq, start, duration, wave = "sine", gainVal = 0.08) => {
+      const osc = ctxAudio.createOscillator();
+      const gain = ctxAudio.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(gainVal, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+      osc.connect(gain);
+      gain.connect(ctxAudio.destination);
+      osc.start(start);
+      osc.stop(start + duration);
+    };
+
+    if (type === "pickup") {
+      playTone(440, now, 0.08, "triangle");
+      playTone(620, now + 0.05, 0.08, "triangle");
+    } else if (type === "correct") {
+      playTone(523.25, now, 0.1, "sine");
+      playTone(783.99, now + 0.08, 0.16, "sine");
+    } else if (type === "incorrect") {
+      playTone(220, now, 0.12, "sawtooth", 0.05);
+      playTone(165, now + 0.1, 0.15, "sawtooth", 0.05);
+    } else if (type === "button") {
+      playTone(580, now, 0.05, "sine", 0.06);
+    } else if (type === "levelComplete") {
+      playTone(523.25, now, 0.1, "triangle");
+      playTone(659.25, now + 0.1, 0.1, "triangle");
+      playTone(783.99, now + 0.2, 0.22, "triangle");
+    }
+  }
+
+  /**
+   * Toggle sound mute state and update the mute button label.
+   */
+  function toggleMute() {
+    gameState.isMuted = !gameState.isMuted;
+    muteButton.textContent = gameState.isMuted ? "Sound: Off" : "Sound: On";
+    muteButton.setAttribute("aria-pressed", String(gameState.isMuted));
+    if (!gameState.isMuted) {
+      playSound("button");
+    }
+  }
+
+  /**
    * Spawn subtle, short-lived particles at (x, y).
    */
   function spawnParticles(x, y, color, count = 6) {
@@ -524,6 +594,7 @@
         gameState.wasteItems = gameState.wasteItems.filter((w) => w.id !== item.id);
         player.heldItem = item;
         player.pickupAnim = 1;
+        playSound("pickup");
         spawnParticles(
           item.x + item.width / 2,
           item.y + item.height / 2,
@@ -547,6 +618,7 @@
         }
         addFeedback(bx, by - 10, "+10", "#22c55e");
         spawnParticles(bx, by, "#22c55e", 8);
+        playSound("correct");
         player.heldItem = null;
         if (gameState.tutorial.active && gameState.tutorial.step === 4) {
           gameState.tutorial.step = 5;
@@ -556,6 +628,7 @@
           gameState.score = Math.max(0, gameState.score - 5);
           addFeedback(bx, by - 10, "-5 Wrong bin!", "#f87171");
         spawnParticles(bx, by, "#f87171", 6);
+        playSound("incorrect");
         } else {
           addFeedback(bx, by - 10, "Wrong bin!", "#f87171");
         }
@@ -971,9 +1044,11 @@
         showStatusScreen("gameover");
       } else if (gameState.level >= CONFIG.MAX_LEVEL) {
         gameState.screen = "victory";
+        playSound("levelComplete");
         showStatusScreen("victory");
       } else {
         gameState.screen = "levelComplete";
+        playSound("levelComplete");
         showStatusScreen("levelComplete");
       }
       return;
@@ -1880,6 +1955,10 @@
       if (event.key === "p" || event.key === "P" || event.key === "Escape") {
         togglePause();
       }
+
+      if (event.key === "m" || event.key === "M") {
+        toggleMute();
+      }
     });
 
     window.addEventListener("keyup", (event) => {
@@ -1895,9 +1974,13 @@
     gameState.keys.clear();
     });
 
-    playButton.addEventListener("click", startGame);
+    playButton.addEventListener("click", () => {
+      playSound("button");
+      startGame();
+    });
 
     primaryActionBtn.addEventListener("click", () => {
+      playSound("button");
       if (gameState.screen === "playing" && gameState.isPaused) {
         togglePause();
       } else if (gameState.screen === "levelComplete") {
@@ -1907,7 +1990,12 @@
       }
     });
 
-    secondaryActionBtn.addEventListener("click", startGame);
+    secondaryActionBtn.addEventListener("click", () => {
+      playSound("button");
+      startGame();
+    });
+
+    muteButton.addEventListener("click", toggleMute);
   }
 
   init();
