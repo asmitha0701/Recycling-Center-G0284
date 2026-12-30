@@ -104,28 +104,76 @@ body {
   color: var(--text-primary);
 }
 
-#play-button {
+#play-button,
+.btn-primary {
   appearance: none;
   border: none;
   background-color: var(--accent);
   color: #052e16;
   font-size: 1.05rem;
   font-weight: 700;
-  padding: 12px 36px;
+  padding: 12px 32px;
   border-radius: 8px;
   cursor: pointer;
   transition: background-color 0.15s ease, transform 0.1s ease;
 }
 
-#play-button:hover {
+#play-button:hover,
+.btn-primary:hover {
   background-color: var(--accent-hover);
 }
 
-#play-button:active {
+#play-button:active,
+.btn-primary:active {
   transform: scale(0.97);
 }
 
-#play-button:focus-visible {
+#play-button:focus-visible,
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible {
   outline: 3px solid #86efac;
   outline-offset: 3px;
+}
+
+#status-title {
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  font-weight: 800;
+  line-height: 1.2;
+  margin-bottom: 8px;
+}
+
+.stats-line {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #fde047;
+  margin-bottom: 20px;
+  min-height: 1.2em;
+}
+
+.button-row {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.btn-secondary {
+  appearance: none;
+  border: 1px solid var(--border-container);
+  background-color: #334155;
+  color: var(--text-primary);
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 12px 24px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.btn-secondary:hover {
+  background-color: #475569;
+}
+
+.btn-secondary.hidden {
+  display: none;
 }

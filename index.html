@@ -16,8 +16,21 @@
         <p class="badge">FACILITY G0284</p>
         <h1 id="game-title">G0284 Recycling Center</h1>
         <p class="subtitle">Sort, process, and keep the line moving.</p>
-        <p class="controls-hint">Move: <strong>WASD</strong> or <strong>Arrow Keys</strong> &bull; Pause: <strong>P</strong> / <strong>Esc</strong></p>
+        <p class="controls-hint">Move: <strong>WASD</strong> or <strong>Arrow Keys</strong> &bull; Pick up / Drop: <strong>E</strong> &bull; Pause: <strong>P</strong> / <strong>Esc</strong></p>
         <button id="play-button" type="button">Play</button>
+      </div>
+    </div>
+
+    <div id="status-overlay" class="overlay hidden" role="dialog" aria-labelledby="status-title">
+      <div class="start-card">
+        <p id="status-badge" class="badge">FACILITY G0284</p>
+        <h2 id="status-title">Paused</h2>
+        <p id="status-subtitle" class="subtitle"></p>
+        <p id="status-stats" class="stats-line"></p>
+        <div class="button-row">
+          <button id="primary-action-button" type="button" class="btn-primary">Resume</button>
+          <button id="secondary-action-button" type="button" class="btn-secondary">Restart</button>
+        </div>
       </div>
     </div>
   </main>

@@ -5,9 +5,17 @@
   const ctx = canvas.getContext("2d");
   const startScreen = document.getElementById("start-screen");
   const playButton = document.getElementById("play-button");
+  const statusOverlay = document.getElementById("status-overlay");
+  const statusBadge = document.getElementById("status-badge");
+  const statusTitle = document.getElementById("status-title");
+  const statusSubtitle = document.getElementById("status-subtitle");
+  const statusStats = document.getElementById("status-stats");
+  const primaryActionBtn = document.getElementById("primary-action-button");
+  const secondaryActionBtn = document.getElementById("secondary-action-button");
 
   const CONFIG = {
     INITIAL_LEVEL: 1,
+    MAX_LEVEL: 3,
     INITIAL_TIMER: 60,
     MAX_DT: 0.1,
     PLAYER_WIDTH: 46,
@@ -384,6 +392,44 @@
   }
 
   /**
+   * Show the status overlay for pause, level-complete, game-over, or victory.
+   */
+  function showStatusScreen(mode) {
+    statusOverlay.classList.remove("hidden");
+    secondaryActionBtn.classList.remove("hidden");
+
+    if (mode === "paused") {
+      statusBadge.textContent = "SHIFT ON HOLD";
+      statusTitle.textContent = "Paused";
+      statusSubtitle.textContent = "Take a breather. The sorting line is waiting.";
+      statusStats.textContent = `Score: ${gameState.score} • Level: ${gameState.level}`;
+      primaryActionBtn.textContent = "Resume";
+      secondaryActionBtn.textContent = "Restart";
+    } else if (mode === "levelComplete") {
+      statusBadge.textContent = `LEVEL ${gameState.level} CLEAR`;
+      statusTitle.textContent = "Level Complete!";
+      statusSubtitle.textContent = "Great sorting! Ready for the next shift?";
+      statusStats.textContent = `Score: ${gameState.score} • Time Left: ${Math.ceil(gameState.timer)}s`;
+      primaryActionBtn.textContent = "Next Level";
+      secondaryActionBtn.textContent = "Restart";
+    } else if (mode === "gameover") {
+      statusBadge.textContent = "SHIFT ENDED";
+      statusTitle.textContent = "Time's Up!";
+      statusSubtitle.textContent = "The shift ended before all waste was sorted.";
+      statusStats.textContent = `Final Score: ${gameState.score} • Level: ${gameState.level}`;
+      primaryActionBtn.textContent = "Try Again";
+      secondaryActionBtn.classList.add("hidden");
+    } else if (mode === "victory") {
+      statusBadge.textContent = "ALL SHIFTS COMPLETE";
+      statusTitle.textContent = "Facility Mastered!";
+      statusSubtitle.textContent = "Every bin is sorted and G0284 is spotless.";
+      statusStats.textContent = `Final Score: ${gameState.score}`;
+      primaryActionBtn.textContent = "Play Again";
+      secondaryActionBtn.classList.add("hidden");
+    }
+  }
+
+  /**
    * Toggle pause status during active gameplay.
    */
   function togglePause() {
@@ -392,7 +438,11 @@
     }
 
     gameState.isPaused = !gameState.isPaused;
-    if (!gameState.isPaused) {
+    if (gameState.isPaused) {
+      gameState.keys.clear();
+      showStatusScreen("paused");
+    } else {
+      statusOverlay.classList.add("hidden");
       gameState.lastTimestamp = performance.now();
     }
   }
@@ -521,10 +571,24 @@
     updateBins(dt);
     updateFeedbacks(dt);
 
+    // Check level completion
+    if (gameState.wasteItems.length === 0 && gameState.player.heldItem === null) {
+      stopGameLoop();
+      if (gameState.level >= CONFIG.MAX_LEVEL) {
+        gameState.screen = "victory";
+        showStatusScreen("victory");
+      } else {
+        gameState.screen = "levelComplete";
+        showStatusScreen("levelComplete");
+      }
+      return;
+    }
+
     gameState.timer = Math.max(0, gameState.timer - dt);
     if (gameState.timer === 0) {
       gameState.screen = "gameover";
       stopGameLoop();
+      showStatusScreen("gameover");
     }
   }
 
@@ -1025,6 +1089,58 @@
   }
 
   /**
+   * Draw the readable HUD (score, level, remaining waste, timer, and objective).
+   */
+  function drawHUD() {
+    const { width, score, level, timer, wasteItems, player } = gameState;
+    const remaining = wasteItems.length + (player.heldItem ? 1 : 0);
+
+    ctx.save();
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+
+    // Left HUD pill: Score, Level, Remaining
+    const leftText = `Score: ${score}   •   Lvl: ${level}   •   Left: ${remaining}`;
+    const leftW = Math.min(width * 0.42, ctx.measureText(leftText).width + 24);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 1.5;
+    roundRectPath(14, 14, leftW, 30, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.textAlign = "left";
+    ctx.fillText(leftText, 26, 29, leftW - 24);
+
+    // Right HUD pill: Timer
+    const timeText = `Time: ${Math.ceil(timer)}s`;
+    const rightW = Math.max(96, ctx.measureText(timeText).width + 24);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.strokeStyle = timer <= 10 ? "#f87171" : "#334155";
+    roundRectPath(width - rightW - 14, 14, rightW, 30, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = timer <= 10 ? "#f87171" : "#22c55e";
+    ctx.textAlign = "center";
+    ctx.fillText(timeText, width - rightW / 2 - 14, 29);
+
+    // Short objective text below the overhead sign
+    ctx.fillStyle = "rgba(248, 250, 252, 0.85)";
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      "Objective: Sort all waste into matching bins",
+      width / 2,
+      72,
+      width - 40
+    );
+
+    ctx.restore();
+  }
+
+  /**
    * Render the current frame to the 2D canvas.
    */
   function render() {
@@ -1039,6 +1155,7 @@
     drawPlayer(gameState.player);
     drawInteractionHint();
     drawFeedbacks();
+    drawHUD();
   }
 
   /**
@@ -1072,6 +1189,29 @@
     resetGameState();
 
     startScreen.classList.add("hidden");
+    statusOverlay.classList.add("hidden");
+    gameState.screen = "playing";
+    gameState.lastTimestamp = performance.now();
+    gameState.animationFrameId = requestAnimationFrame(gameLoop);
+  }
+
+  /**
+   * Advance to the next level while preserving score.
+   */
+  function startNextLevel() {
+    stopGameLoop();
+    gameState.level += 1;
+    gameState.timer = CONFIG.INITIAL_TIMER;
+    gameState.isPaused = false;
+    gameState.bins = createBins();
+    gameState.wasteItems = spawnLevelWasteItems();
+    gameState.feedbacks = [];
+    gameState.player.x = (gameState.width - gameState.player.width) / 2;
+    gameState.player.y = CONFIG.WALL_HEIGHT + 24;
+    gameState.player.heldItem = null;
+    gameState.keys.clear();
+
+    statusOverlay.classList.add("hidden");
     gameState.screen = "playing";
     gameState.lastTimestamp = performance.now();
     gameState.animationFrameId = requestAnimationFrame(gameLoop);
@@ -1115,6 +1255,18 @@
     });
 
     playButton.addEventListener("click", startGame);
+
+    primaryActionBtn.addEventListener("click", () => {
+      if (gameState.screen === "playing" && gameState.isPaused) {
+        togglePause();
+      } else if (gameState.screen === "levelComplete") {
+        startNextLevel();
+      } else {
+        startGame();
+      }
+    });
+
+    secondaryActionBtn.addEventListener("click", startGame);
   }
 
   init();
