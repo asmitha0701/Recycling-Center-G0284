@@ -1852,7 +1852,10 @@
       return;
     }
 
-    const dt = Math.min((timestamp - gameState.lastTimestamp) / 1000, CONFIG.MAX_DT);
+    const dt = Math.max(
+      0,
+      Math.min((timestamp - gameState.lastTimestamp) / 1000, CONFIG.MAX_DT)
+    );
     gameState.lastTimestamp = timestamp;
 
     update(dt);
@@ -1939,6 +1942,14 @@
     window.addEventListener("resize", () => {
       resizeCanvas();
       gameState.bins = createBins();
+      gameState.player.x = Math.max(
+        12,
+        Math.min(gameState.width - gameState.player.width - 12, gameState.player.x)
+      );
+      gameState.player.y = Math.max(
+        CONFIG.WALL_HEIGHT + 6,
+        Math.min(gameState.height - gameState.player.height - 14, gameState.player.y)
+      );
       render();
     });
 
