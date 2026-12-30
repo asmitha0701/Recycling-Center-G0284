@@ -87,6 +87,7 @@
     screen: "start", // "start" | "playing" | "paused" | "gameover"
     level: CONFIG.INITIAL_LEVEL,
     score: 0,
+    targetScore: 0,
     timer: CONFIG.INITIAL_TIMER,
     isPaused: false,
     player: {
@@ -266,11 +267,21 @@
   }
 
   /**
+   * Return the target score required to pass the given level.
+   */
+  function getTargetScore(level) {
+    if (level === 1) return 0;
+    if (level === 2) return 60;
+    return 100;
+  }
+
+  /**
    * Reset centralized game state for a fresh run or restart.
    */
   function resetGameState() {
     gameState.level = CONFIG.INITIAL_LEVEL;
     gameState.score = 0;
+    gameState.targetScore = getTargetScore(CONFIG.INITIAL_LEVEL);
     gameState.timer = CONFIG.INITIAL_TIMER;
     gameState.isPaused = false;
     gameState.bins = createBins();
@@ -423,7 +434,12 @@
           gameState.tutorial.step = 5;
         }
       } else {
-        addFeedback(bx, by - 10, "Wrong bin!", "#f87171");
+        if (gameState.level > 1) {
+          gameState.score = Math.max(0, gameState.score - 5);
+          addFeedback(bx, by - 10, "-5 Wrong bin!", "#f87171");
+        } else {
+          addFeedback(bx, by - 10, "Wrong bin!", "#f87171");
+        }
         item.x = Math.max(
           12,
           Math.min(
@@ -502,9 +518,12 @@
       secondaryActionBtn.textContent = "Restart";
     } else if (mode === "gameover") {
       statusBadge.textContent = "SHIFT ENDED";
-      statusTitle.textContent = "Time's Up!";
-      statusSubtitle.textContent = "The shift ended before all waste was sorted.";
-      statusStats.textContent = `Final Score: ${gameState.score} • Level: ${gameState.level}`;
+      statusTitle.textContent = "Try Again!";
+      statusSubtitle.textContent =
+        gameState.timer === 0
+          ? "The shift ended before all waste was sorted."
+          : `You sorted all waste, but needed ${gameState.targetScore} points to pass.`;
+      statusStats.textContent = `Score: ${gameState.score} / ${gameState.targetScore} • Level: ${gameState.level}`;
       primaryActionBtn.textContent = "Try Again";
       secondaryActionBtn.classList.add("hidden");
     } else if (mode === "victory") {
@@ -736,7 +755,10 @@
     // Check level completion
     if (gameState.wasteItems.length === 0 && gameState.player.heldItem === null) {
       stopGameLoop();
-      if (gameState.level >= CONFIG.MAX_LEVEL) {
+      if (gameState.score < gameState.targetScore) {
+        gameState.screen = "gameover";
+        showStatusScreen("gameover");
+      } else if (gameState.level >= CONFIG.MAX_LEVEL) {
         gameState.screen = "victory";
         showStatusScreen("victory");
       } else {
@@ -1282,7 +1304,16 @@
       ctx.fillStyle = fb.color;
       ctx.fillText(fb.text, fb.x, fb.y - yOffset);
 
-      ctx.restore();
+      // Low-time warning banner on timed levels
+    if (!isTutorial && timer > 0 && timer <= 15) {
+      const pulse = 0.65 + 0.35 * Math.sin(performance.now() * 0.01);
+      ctx.fillStyle = `rgba(248, 113, 113, ${pulse})`;
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Hurry! Low time!", width / 2, CONFIG.WALL_HEIGHT + 18);
+    }
+
+    ctx.restore();
     }
   }
 
@@ -1297,8 +1328,12 @@
     ctx.font = "bold 12px system-ui, sans-serif";
     ctx.textBaseline = "middle";
 
-    // Left HUD pill: Score, Level, Remaining
-    const leftText = `Score: ${score}   •   Lvl: ${level}   •   Left: ${remaining}`;
+    // Left HUD pill: Score (with target on Level 2+), Level, Remaining
+    const scorePart =
+      gameState.targetScore > 0
+        ? `Score: ${score}/${gameState.targetScore}`
+        : `Score: ${score}`;
+    const leftText = `${scorePart}  •  Lvl: ${level}  •  Left: ${remaining}`;
     const leftW = Math.min(width * 0.42, ctx.measureText(leftText).width + 24);
     ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
     ctx.strokeStyle = "#334155";
@@ -1336,6 +1371,15 @@
       width - 40
     );
 
+    // Low-time warning banner on timed levels
+    if (!isTutorial && timer > 0 && timer <= 15) {
+      const pulse = 0.65 + 0.35 * Math.sin(performance.now() * 0.01);
+      ctx.fillStyle = `rgba(248, 113, 113, ${pulse})`;
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Hurry! Low time!", width / 2, CONFIG.WALL_HEIGHT + 18);
+    }
+
     ctx.restore();
   }
 
@@ -1361,7 +1405,16 @@
       ctx.beginPath();
       ctx.arc(cx, cy, 26 + pulse * 4, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.restore();
+      // Low-time warning banner on timed levels
+    if (!isTutorial && timer > 0 && timer <= 15) {
+      const pulse = 0.65 + 0.35 * Math.sin(performance.now() * 0.01);
+      ctx.fillStyle = `rgba(248, 113, 113, ${pulse})`;
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Hurry! Low time!", width / 2, CONFIG.WALL_HEIGHT + 18);
+    }
+
+    ctx.restore();
     } else if (
       (tut.step === 3 || tut.step === 4) &&
       gameState.player.heldItem !== null
@@ -1376,7 +1429,16 @@
         ctx.lineWidth = 3.5;
         roundRectPath(v.x - 6, v.y - 6, v.width + 12, v.height + 12, 12);
         ctx.stroke();
-        ctx.restore();
+        // Low-time warning banner on timed levels
+    if (!isTutorial && timer > 0 && timer <= 15) {
+      const pulse = 0.65 + 0.35 * Math.sin(performance.now() * 0.01);
+      ctx.fillStyle = `rgba(248, 113, 113, ${pulse})`;
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Hurry! Low time!", width / 2, CONFIG.WALL_HEIGHT + 18);
+    }
+
+    ctx.restore();
       }
     }
 
@@ -1407,6 +1469,15 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(text, gameState.width / 2, boxY + 14, boxW - 16);
+    // Low-time warning banner on timed levels
+    if (!isTutorial && timer > 0 && timer <= 15) {
+      const pulse = 0.65 + 0.35 * Math.sin(performance.now() * 0.01);
+      ctx.fillStyle = `rgba(248, 113, 113, ${pulse})`;
+      ctx.font = "bold 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Hurry! Low time!", width / 2, CONFIG.WALL_HEIGHT + 18);
+    }
+
     ctx.restore();
   }
 
@@ -1473,6 +1544,7 @@
   function startNextLevel() {
     stopGameLoop();
     gameState.level += 1;
+    gameState.targetScore = getTargetScore(gameState.level);
     gameState.timer = gameState.level === 2 ? 75 : CONFIG.INITIAL_TIMER;
     gameState.isPaused = false;
     gameState.bins = createBins();
