@@ -47,8 +47,12 @@
       width: CONFIG.PLAYER_WIDTH,
       height: CONFIG.PLAYER_HEIGHT,
       speed: CONFIG.PLAYER_SPEED,
+      facing: "down", // "up" | "down" | "left" | "right"
+      isMoving: false,
+      animTime: 0,
       heldItem: null,
     },
+    keys: new Set(),
     wasteItems: [],
     bins: [],
     width: 0,
@@ -126,7 +130,11 @@
 
     gameState.player.x = (gameState.width - gameState.player.width) / 2;
     gameState.player.y = CONFIG.WALL_HEIGHT + 44;
+    gameState.player.facing = "down";
+    gameState.player.isMoving = false;
+    gameState.player.animTime = 0;
     gameState.player.heldItem = null;
+    gameState.keys.clear();
   }
 
   /**
@@ -154,6 +162,49 @@
   }
 
   /**
+   * Update player movement, facing direction, and animation timer.
+   * @param {number} dt - Delta time in seconds.
+   */
+  function updatePlayer(dt) {
+    const { player, keys, width, height } = gameState;
+    let dx = 0;
+    let dy = 0;
+
+    if (keys.has("ArrowLeft") || keys.has("KeyA")) dx -= 1;
+    if (keys.has("ArrowRight") || keys.has("KeyD")) dx += 1;
+    if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
+    if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
+
+    player.isMoving = dx !== 0 || dy !== 0;
+
+    if (player.isMoving) {
+      if (dx !== 0 && dy !== 0) {
+        dx *= Math.SQRT1_2;
+        dy *= Math.SQRT1_2;
+      }
+
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        player.facing = dx < 0 ? "left" : "right";
+      } else {
+        player.facing = dy < 0 ? "up" : "down";
+      }
+
+      player.x += dx * player.speed * dt;
+      player.y += dy * player.speed * dt;
+
+      const minX = 12;
+      const maxX = width - player.width - 12;
+      const minY = CONFIG.WALL_HEIGHT + 6;
+      const maxY = height - player.height - 14;
+
+      player.x = Math.max(minX, Math.min(maxX, player.x));
+      player.y = Math.max(minY, Math.min(maxY, player.y));
+    }
+
+    player.animTime += dt * (player.isMoving ? 10 : 3);
+  }
+
+  /**
    * Update game state for the current frame using delta time.
    * @param {number} dt - Delta time in seconds.
    */
@@ -161,6 +212,8 @@
     if (gameState.screen !== "playing" || gameState.isPaused) {
       return;
     }
+
+    updatePlayer(dt);
 
     gameState.timer = Math.max(0, gameState.timer - dt);
     if (gameState.timer === 0) {
@@ -442,17 +495,32 @@
   }
 
   /**
-   * Draw the player character with a clear, friendly worker/bot silhouette.
+   * Draw the player character with facing direction and idle/walking animation.
    */
   function drawPlayer(player) {
     const cx = player.x + player.width / 2;
-    const cy = player.y + player.height / 2;
+    const bob = player.isMoving
+      ? Math.abs(Math.sin(player.animTime)) * -3
+      : Math.sin(player.animTime) * 1.2;
+    const cy = player.y + player.height / 2 + bob;
+    const stride = player.isMoving ? Math.sin(player.animTime) * 5 : 0;
 
     // Shadow
     ctx.fillStyle = PALETTE.shadow;
     ctx.beginPath();
     ctx.ellipse(cx, player.y + player.height + 2, 20, 7, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Boots / feet with walking stride
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2;
+    roundRectPath(cx - 11, player.y + player.height - 9 + stride, 8, 9, 3);
+    ctx.fill();
+    ctx.stroke();
+    roundRectPath(cx + 3, player.y + player.height - 9 - stride, 8, 9, 3);
+    ctx.fill();
+    ctx.stroke();
 
     // Body (high-vis vest)
     ctx.fillStyle = "#22c55e";
@@ -481,12 +549,18 @@
     ctx.fill();
     ctx.stroke();
 
-    // Eyes
-    ctx.fillStyle = PALETTE.outline;
-    ctx.beginPath();
-    ctx.arc(cx - 4, cy - 11, 2, 0, Math.PI * 2);
-    ctx.arc(cx + 4, cy - 11, 2, 0, Math.PI * 2);
-    ctx.fill();
+    // Facing direction eyes
+    if (player.facing !== "up") {
+      const eyeOffsetX =
+        player.facing === "left" ? -4 : player.facing === "right" ? 4 : 0;
+      const eyeOffsetY = player.facing === "down" ? 1 : -1;
+
+      ctx.fillStyle = PALETTE.outline;
+      ctx.beginPath();
+      ctx.arc(cx - 4 + eyeOffsetX, cy - 11 + eyeOffsetY, 2, 0, Math.PI * 2);
+      ctx.arc(cx + 4 + eyeOffsetX, cy - 11 + eyeOffsetY, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   /**
@@ -555,9 +629,22 @@
     });
 
     window.addEventListener("keydown", (event) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) {
+        event.preventDefault();
+      }
+      gameState.keys.add(event.code);
+
       if (event.key === "p" || event.key === "P" || event.key === "Escape") {
         togglePause();
       }
+    });
+
+    window.addEventListener("keyup", (event) => {
+      gameState.keys.delete(event.code);
+    });
+
+    window.addEventListener("blur", () => {
+      gameState.keys.clear();
     });
 
     playButton.addEventListener("click", startGame);
