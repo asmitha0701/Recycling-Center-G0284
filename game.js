@@ -16,6 +16,44 @@
     WALL_HEIGHT: 96,
   };
 
+  const WASTE_TYPES = {
+    plastic: {
+      type: "plastic",
+      label: "Plastic",
+      symbol: "PL",
+      fill: "#38bdf8",
+      dark: "#0284c7",
+      width: 34,
+      height: 36,
+    },
+    paper: {
+      type: "paper",
+      label: "Paper",
+      symbol: "PA",
+      fill: "#facc15",
+      dark: "#ca8a04",
+      width: 36,
+      height: 34,
+    },
+    glass: {
+      type: "glass",
+      label: "Glass",
+      symbol: "GL",
+      fill: "#34d399",
+      dark: "#059669",
+      width: 34,
+      height: 36,
+    },
+    metal: {
+      type: "metal",
+      label: "Metal",
+      symbol: "ME",
+      fill: "#fb923c",
+      dark: "#ea580c",
+      width: 34,
+      height: 36,
+    },
+  };
   const PALETTE = {
     outline: "#0f172a",
     shadow: "rgba(15, 23, 42, 0.35)",
@@ -99,22 +137,46 @@
   }
 
   /**
-   * Create initial sample waste items for visual layout.
+   * Create a reusable waste item object with reliable material data.
+   * @param {"plastic"|"paper"|"glass"|"metal"} type
+   * @param {number} x
+   * @param {number} y
+   * @param {number} id
    */
-  function createSampleWasteItems() {
-    const centerY = CONFIG.WALL_HEIGHT + (gameState.height - CONFIG.WALL_HEIGHT) * 0.38;
-    const types = ["plastic", "paper", "glass", "metal"];
-    const spacing = 110;
-    const startX = gameState.width / 2 - ((types.length - 1) * spacing) / 2;
+  function createWasteItem(type, x, y, id) {
+    const def = WASTE_TYPES[type];
+    return {
+      id,
+      type: def.type,
+      label: def.label,
+      symbol: def.symbol,
+      x,
+      y,
+      width: def.width,
+      height: def.height,
+    };
+  }
 
-    return types.map((type, index) => ({
-      id: index + 1,
-      type,
-      x: startX + index * spacing - 16,
-      y: centerY,
-      width: 32,
-      height: 32,
-    }));
+  /**
+   * Spawn a manageable set of waste items in fixed, safe floor positions for Level 1.
+   */
+  function spawnLevelWasteItems() {
+    const w = gameState.width;
+    const h = gameState.height;
+    const safeTop = CONFIG.WALL_HEIGHT + 90;
+    const safeBottom = h - 155;
+    const midY = (safeTop + safeBottom) / 2;
+
+    const spawns = [
+      { type: "plastic", x: w * 0.22 - 17, y: safeTop + 10 },
+      { type: "paper", x: w * 0.78 - 18, y: safeTop + 10 },
+      { type: "glass", x: w * 0.30 - 17, y: midY + 12 },
+      { type: "metal", x: w * 0.70 - 17, y: midY + 12 },
+    ];
+
+    return spawns.map((spawn, index) =>
+      createWasteItem(spawn.type, spawn.x, spawn.y, index + 1)
+    );
   }
 
   /**
@@ -126,7 +188,7 @@
     gameState.timer = CONFIG.INITIAL_TIMER;
     gameState.isPaused = false;
     gameState.bins = createBins();
-    gameState.wasteItems = createSampleWasteItems();
+    gameState.wasteItems = spawnLevelWasteItems();
 
     gameState.player.x = (gameState.width - gameState.player.width) / 2;
     gameState.player.y = CONFIG.WALL_HEIGHT + 44;
@@ -492,6 +554,17 @@
       ctx.lineTo(cx + 9, cy + 4);
       ctx.stroke();
     }
+
+    // Small readable material badge below the item
+    ctx.fillStyle = PALETTE.outline;
+    roundRectPath(cx - 12, item.y + item.height - 2, 24, 13, 4);
+    ctx.fill();
+
+    ctx.fillStyle = palette.fill;
+    ctx.font = "bold 9px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(item.symbol, cx, item.y + item.height + 5);
   }
 
   /**
