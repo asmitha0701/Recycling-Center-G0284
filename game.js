@@ -103,6 +103,11 @@
     wasteItems: [],
     bins: [],
     feedbacks: [],
+    tutorial: {
+      active: false,
+      step: 0,
+      distanceMoved: 0,
+    },
     width: 0,
     height: 0,
     lastTimestamp: 0,
@@ -219,6 +224,11 @@
     gameState.bins = createBins();
     gameState.wasteItems = spawnLevelWasteItems();
     gameState.feedbacks = [];
+    gameState.tutorial = {
+      active: gameState.level === 1,
+      step: 0,
+      distanceMoved: 0,
+    };
 
     gameState.player.x = (gameState.width - gameState.player.width) / 2;
     gameState.player.y = CONFIG.WALL_HEIGHT + 24;
@@ -226,6 +236,11 @@
     gameState.player.isMoving = false;
     gameState.player.animTime = 0;
     gameState.player.heldItem = null;
+    gameState.tutorial = {
+      active: false,
+      step: 0,
+      distanceMoved: 0,
+    };
     gameState.keys.clear();
   }
 
@@ -352,6 +367,9 @@
         }
         addFeedback(bx, by - 10, "+10", "#22c55e");
         player.heldItem = null;
+        if (gameState.tutorial.active && gameState.tutorial.step === 4) {
+          gameState.tutorial.step = 5;
+        }
       } else {
         addFeedback(bx, by - 10, "Wrong bin!", "#f87171");
         item.x = Math.max(
@@ -439,7 +457,12 @@
 
     gameState.isPaused = !gameState.isPaused;
     if (gameState.isPaused) {
-      gameState.keys.clear();
+      gameState.tutorial = {
+      active: false,
+      step: 0,
+      distanceMoved: 0,
+    };
+    gameState.keys.clear();
       showStatusScreen("paused");
     } else {
       statusOverlay.classList.add("hidden");
@@ -475,6 +498,8 @@
         player.facing = dy < 0 ? "up" : "down";
       }
 
+      const prevX = player.x;
+      const prevY = player.y;
       player.x += dx * player.speed * dt;
       player.y += dy * player.speed * dt;
 
@@ -485,6 +510,13 @@
 
       player.x = Math.max(minX, Math.min(maxX, player.x));
       player.y = Math.max(minY, Math.min(maxY, player.y));
+
+      if (gameState.tutorial.active && gameState.tutorial.step === 0) {
+        gameState.tutorial.distanceMoved += Math.hypot(
+          player.x - prevX,
+          player.y - prevY
+        );
+      }
     }
 
     resolveBinCollisions();
@@ -559,6 +591,34 @@
   }
 
   /**
+   * Advance Level 1 tutorial steps only when the required action succeeds.
+   */
+  function updateTutorial() {
+    const tut = gameState.tutorial;
+    if (!tut.active) {
+      return;
+    }
+
+    const { player } = gameState;
+
+    if (tut.step === 0 && tut.distanceMoved >= 35) {
+      tut.step = 1;
+    } else if (tut.step === 1 && findNearestWasteItem() !== null) {
+      tut.step = 2;
+    } else if (tut.step === 2 && player.heldItem !== null) {
+      tut.step = 3;
+    } else if (tut.step === 3 && player.heldItem !== null) {
+      const bin = findNearestBin();
+      if (bin && bin.type === player.heldItem.type) {
+        tut.step = 4;
+      }
+    } else if (tut.step >= 3 && tut.step <= 4 && player.heldItem === null) {
+      // If item was dropped on the floor, return to pickup step
+      tut.step = findNearestWasteItem() !== null ? 2 : 1;
+    }
+  }
+
+  /**
    * Update game state for the current frame using delta time.
    * @param {number} dt - Delta time in seconds.
    */
@@ -570,6 +630,7 @@
     updatePlayer(dt);
     updateBins(dt);
     updateFeedbacks(dt);
+    updateTutorial();
 
     // Check level completion
     if (gameState.wasteItems.length === 0 && gameState.player.heldItem === null) {
@@ -584,11 +645,14 @@
       return;
     }
 
-    gameState.timer = Math.max(0, gameState.timer - dt);
-    if (gameState.timer === 0) {
-      gameState.screen = "gameover";
-      stopGameLoop();
-      showStatusScreen("gameover");
+    // Level 1 is a safe tutorial room with no countdown timer
+    if (gameState.level > 1) {
+      gameState.timer = Math.max(0, gameState.timer - dt);
+      if (gameState.timer === 0) {
+        gameState.screen = "gameover";
+        stopGameLoop();
+        showStatusScreen("gameover");
+      }
     }
   }
 
@@ -1113,16 +1177,17 @@
     ctx.textAlign = "left";
     ctx.fillText(leftText, 26, 29, leftW - 24);
 
-    // Right HUD pill: Timer
-    const timeText = `Time: ${Math.ceil(timer)}s`;
+    // Right HUD pill: Timer (or Tutorial badge on Level 1)
+    const isTutorial = level === 1;
+    const timeText = isTutorial ? "Tutorial" : `Time: ${Math.ceil(timer)}s`;
     const rightW = Math.max(96, ctx.measureText(timeText).width + 24);
     ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-    ctx.strokeStyle = timer <= 10 ? "#f87171" : "#334155";
+    ctx.strokeStyle = !isTutorial && timer <= 10 ? "#f87171" : "#334155";
     roundRectPath(width - rightW - 14, 14, rightW, 30, 8);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = timer <= 10 ? "#f87171" : "#22c55e";
+    ctx.fillStyle = !isTutorial && timer <= 10 ? "#f87171" : "#22c55e";
     ctx.textAlign = "center";
     ctx.fillText(timeText, width - rightW / 2 - 14, 29);
 
@@ -1141,6 +1206,77 @@
   }
 
   /**
+   * Draw Level 1 guided tutorial highlight and single-step instruction banner.
+   */
+  function drawTutorial() {
+    const tut = gameState.tutorial;
+    if (!tut.active || gameState.screen !== "playing") {
+      return;
+    }
+
+    const pulse = 0.6 + 0.4 * Math.sin(performance.now() * 0.006);
+
+    // Highlight relevant waste item or matching bin
+    if ((tut.step === 1 || tut.step === 2) && gameState.wasteItems.length > 0) {
+      const target = findNearestWasteItem() || gameState.wasteItems[0];
+      const cx = target.x + target.width / 2;
+      const cy = target.y + target.height / 2;
+      ctx.save();
+      ctx.strokeStyle = `rgba(250, 204, 21, ${pulse})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 26 + pulse * 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (
+      (tut.step === 3 || tut.step === 4) &&
+      gameState.player.heldItem !== null
+    ) {
+      const targetBin = gameState.bins.find(
+        (b) => b.type === gameState.player.heldItem.type
+      );
+      if (targetBin) {
+        const v = targetBin.visual;
+        ctx.save();
+        ctx.strokeStyle = `rgba(34, 197, 94, ${pulse})`;
+        ctx.lineWidth = 3.5;
+        roundRectPath(v.x - 6, v.y - 6, v.width + 12, v.height + 12, 12);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    const instructions = [
+      "Step 1: Use WASD or Arrow Keys to move around.",
+      "Step 2: Walk up to a highlighted waste item.",
+      "Step 3: Press E to pick up the waste item.",
+      "Step 4: Walk to the highlighted matching bin.",
+      "Step 5: Press E to drop the item into the bin.",
+      "Great! Sort the remaining items to finish Level 1.",
+    ];
+
+    const text = instructions[tut.step] || instructions[instructions.length - 1];
+    ctx.save();
+    ctx.font = "bold 12px system-ui, sans-serif";
+    const boxW = Math.min(gameState.width - 32, ctx.measureText(text).width + 28);
+    const boxX = (gameState.width - boxW) / 2;
+    const boxY = CONFIG.WALL_HEIGHT + 8;
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 1.5;
+    roundRectPath(boxX, boxY, boxW, 28, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#fef08a";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, gameState.width / 2, boxY + 14, boxW - 16);
+    ctx.restore();
+  }
+
+  /**
    * Render the current frame to the 2D canvas.
    */
   function render() {
@@ -1155,6 +1291,7 @@
     drawPlayer(gameState.player);
     drawInteractionHint();
     drawFeedbacks();
+    drawTutorial();
     drawHUD();
   }
 
@@ -1206,9 +1343,19 @@
     gameState.bins = createBins();
     gameState.wasteItems = spawnLevelWasteItems();
     gameState.feedbacks = [];
+    gameState.tutorial = {
+      active: gameState.level === 1,
+      step: 0,
+      distanceMoved: 0,
+    };
     gameState.player.x = (gameState.width - gameState.player.width) / 2;
     gameState.player.y = CONFIG.WALL_HEIGHT + 24;
     gameState.player.heldItem = null;
+    gameState.tutorial = {
+      active: false,
+      step: 0,
+      distanceMoved: 0,
+    };
     gameState.keys.clear();
 
     statusOverlay.classList.add("hidden");
@@ -1251,7 +1398,12 @@
     });
 
     window.addEventListener("blur", () => {
-      gameState.keys.clear();
+      gameState.tutorial = {
+      active: false,
+      step: 0,
+      distanceMoved: 0,
+    };
+    gameState.keys.clear();
     });
 
     playButton.addEventListener("click", startGame);
