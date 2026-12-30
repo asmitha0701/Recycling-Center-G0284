@@ -116,24 +116,36 @@
   }
 
   /**
-   * Create the 4 recycling bins positioned along the bottom sorting zone.
+   * Create the 4 recycling bins with separate visual and collision dimensions.
    */
   function createBins() {
     const types = ["plastic", "paper", "glass", "metal"];
-    const binWidth = 88;
-    const binHeight = 76;
-    const gap = 24;
+    const binWidth = 92;
+    const binHeight = 78;
+    const gap = 28;
     const totalWidth = types.length * binWidth + (types.length - 1) * gap;
     const startX = (gameState.width - totalWidth) / 2;
-    const y = gameState.height - binHeight - 22;
+    const y = gameState.height - binHeight - 20;
 
-    return types.map((type, index) => ({
-      type,
-      x: startX + index * (binWidth + gap),
-      y,
-      width: binWidth,
-      height: binHeight,
-    }));
+    return types.map((type, index) => {
+      const x = startX + index * (binWidth + gap);
+      return {
+        type,
+        lidOpen: 0,
+        visual: {
+          x,
+          y,
+          width: binWidth,
+          height: binHeight,
+        },
+        hitbox: {
+          x: x + 6,
+          y: y - 10,
+          width: binWidth - 12,
+          height: binHeight + 10,
+        },
+      };
+    });
   }
 
   /**
@@ -267,6 +279,28 @@
   }
 
   /**
+   * Animate bin lids smoothly when the player is near a bin's hit area.
+   * @param {number} dt - Delta time in seconds.
+   */
+  function updateBins(dt) {
+    const { player, bins } = gameState;
+    const px = player.x + player.width / 2;
+    const py = player.y + player.height / 2;
+
+    for (const bin of bins) {
+      const hb = bin.hitbox;
+      const isNear =
+        px >= hb.x - 16 &&
+        px <= hb.x + hb.width + 16 &&
+        py >= hb.y - 24 &&
+        py <= hb.y + hb.height + 10;
+
+      const target = isNear ? 1 : 0;
+      bin.lidOpen += (target - bin.lidOpen) * Math.min(1, dt * 12);
+    }
+  }
+
+  /**
    * Update game state for the current frame using delta time.
    * @param {number} dt - Delta time in seconds.
    */
@@ -276,6 +310,7 @@
     }
 
     updatePlayer(dt);
+    updateBins(dt);
 
     gameState.timer = Math.max(0, gameState.timer - dt);
     if (gameState.timer === 0) {
@@ -455,42 +490,96 @@
   }
 
   /**
-   * Draw a recycling bin with clear silhouette, highlight, shadow, and label.
+   * Draw a small material icon centered at (cx, cy) for a bin.
+   */
+  function drawBinIcon(type, cx, cy) {
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.fillStyle = "#f8fafc";
+    ctx.lineWidth = 1.8;
+
+    if (type === "plastic") {
+      roundRectPath(cx - 5, cy - 5, 10, 14, 3);
+      ctx.fill();
+      ctx.stroke();
+      roundRectPath(cx - 3, cy - 9, 6, 4, 1);
+      ctx.fill();
+      ctx.stroke();
+    } else if (type === "paper") {
+      roundRectPath(cx - 8, cy - 6, 16, 13, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 5, cy - 1);
+      ctx.lineTo(cx + 5, cy - 1);
+      ctx.moveTo(cx - 5, cy + 3);
+      ctx.lineTo(cx + 3, cy + 3);
+      ctx.stroke();
+    } else if (type === "glass") {
+      roundRectPath(cx - 6, cy - 6, 12, 14, 4);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      roundRectPath(cx - 6, cy - 7, 12, 14, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 5, cy - 1);
+      ctx.lineTo(cx + 5, cy - 1);
+      ctx.moveTo(cx - 5, cy + 3);
+      ctx.lineTo(cx + 5, cy + 3);
+      ctx.stroke();
+    }
+  }
+
+  /**
+   * Draw a recycling bin with animated lid, icon, and text label.
    */
   function drawBin(bin) {
     const palette = PALETTE.types[bin.type];
-    const { x, y, width, height } = bin;
+    const { x, y, width, height } = bin.visual;
+    const lidLift = bin.lidOpen * 10;
 
     // Shadow
     ctx.fillStyle = PALETTE.shadow;
     roundRectPath(x + 4, y + 6, width, height, 10);
     ctx.fill();
 
+    // Dark interior slot visible when lid opens
+    if (bin.lidOpen > 0.05) {
+      ctx.fillStyle = PALETTE.outline;
+      roundRectPath(x + 6, y + 4, width - 12, 12, 4);
+      ctx.fill();
+    }
+
     // Bin body
     ctx.fillStyle = palette.fill;
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 2.5;
-    roundRectPath(x, y, width, height, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    // Top lid rim
-    ctx.fillStyle = palette.dark;
-    roundRectPath(x - 3, y, width + 6, 16, 6);
+    roundRectPath(x, y + 8, width, height - 8, 10);
     ctx.fill();
     ctx.stroke();
 
     // Highlight strip
     ctx.fillStyle = PALETTE.highlight;
-    roundRectPath(x + 6, y + 22, 8, height - 30, 4);
+    roundRectPath(x + 6, y + 20, 8, height - 28, 4);
     ctx.fill();
 
-    // Label
+    // Animated top lid rim
+    ctx.fillStyle = palette.dark;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.lineWidth = 2.5;
+    roundRectPath(x - 3, y - lidLift, width + 6, 15, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Material icon + text label
+    drawBinIcon(bin.type, x + width / 2, y + 36);
+
     ctx.fillStyle = PALETTE.outline;
-    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.font = "bold 11px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(palette.label, x + width / 2, y + height / 2 + 10);
+    ctx.fillText(palette.label, x + width / 2, y + height - 14);
   }
 
   /**
